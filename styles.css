@@ -198,6 +198,31 @@
     flex-direction: column;
   }
 
+  /* Top Progress Bar */
+  .top-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    z-index: 300;
+    pointer-events: none;
+    background: transparent;
+    opacity: 0;
+    transition: opacity 0.25s var(--ease);
+  }
+
+  .top-progress.active {
+    opacity: 1;
+  }
+
+  .top-progress-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--primary), var(--primary-light));
+    transition: width 0.2s var(--ease);
+  }
+
   /* Header */
   .header {
     position: sticky;
@@ -1425,6 +1450,13 @@
   .listening-orient-btn {
     padding: 6px 8px;
     line-height: 0;
+  }
+
+  .listening-people-count {
+    margin-left: 2px;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
   }
   
   /* Scroll to top button */

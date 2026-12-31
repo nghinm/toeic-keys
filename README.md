@@ -49,14 +49,26 @@ Each file is a **compact JSON array** (no pretty-print). Every record is an arra
 | `[i][0]` | test-name | ✓ | ✓ |
 | `[i][1]` | sub-category | ✓ | ✓ |
 | `[i][2]` | category | ✓ | ✓ |
-| `[i][3]` | first-image (object with `svg`) | ✓ | — |
+| `[i][3]` | first-image (object, see below) | ✓ | — |
 | `[i][3]` | first-line (first-line string or array of first-lines) | — | ✓ |
 | `[i][4]` | keys | ✓ | ✓ |
 
 **Listening** (`data/listening/*.json`):
 ```json
-[["TEST 1","2","HACKER",{"svg":"<svg>...</svg>"},["A","B"]]]
+[["TEST 1","2","HACKER",{"svg":"<svg>...</svg>","width":845,"height":1257,"isOutdoor":false,"peopleCount":1},["A","B"]]]
 ```
+
+Fields of the first-image object `[i][3]`:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `svg` | string | SVG markup with the image embedded as base64 WebP |
+| `width` | integer | Image width in px |
+| `height` | integer | Image height in px |
+| `isOutdoor` | boolean | `true` if the scene is outdoors, `false` if indoors |
+| `peopleCount` | integer | Number of real people visible, including recognizable people in the background (not mannequins, photos or paintings); `0` if none |
+
+`isOutdoor` and `peopleCount` are filled in by looking at the image. The listening filters use them, so set both when adding a new file: a record without them is hidden while the matching filter is on.
 
 **Reading** (`data/reading/*.json`):
 ```json

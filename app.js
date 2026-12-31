@@ -105,9 +105,14 @@ function getItemOrientation(item) {
   return getSvgMeta(item).orient;
 }
 
-function filterListeningOrientation(rows) {
-  if (listeningOrientFilter === "all") return rows;
-  return rows.filter((r) => getItemOrientation(r.item) === listeningOrientFilter);
+function filterListeningImages(rows) {
+  return rows.filter(({ item }) => {
+    const img = item[R.EXTRA];
+    if (listeningOrientFilter !== "all" && getItemOrientation(item) !== listeningOrientFilter) return false;
+    if (listeningPlaceFilter !== "all" && img.isOutdoor !== (listeningPlaceFilter === "outdoor")) return false;
+    if (listeningPeopleFilter !== "all" && img.peopleCount !== listeningPeopleFilter) return false;
+    return true;
+  });
 }
 
 const ORIENT_ICON_SVG = {
@@ -134,11 +139,57 @@ function cycleListeningOrientFilter() {
   render();
 }
 
+const PLACE_ICON_SVG = {
+  outdoor: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l5 6h-2.5l4 6h-13l4-6H7z" fill="currentColor" fill-opacity="0.1"/><path d="M12 15v6"/></svg>`,
+  indoor: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11.5L12 4l8.5 7.5"/><path d="M6 9.5V20h12V9.5" fill="currentColor" fill-opacity="0.1"/><path d="M10 20v-5h4v5"/></svg>`,
+  all: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12.5L7.5 7l5.5 5.5"/><path d="M4 11v9h7v-9" fill="currentColor" fill-opacity="0.1"/><path d="M18 5l4 9h-8z" fill="currentColor" fill-opacity="0.1"/><path d="M18 14v6"/></svg>`,
+};
+
+function listeningPlaceFilterLabel() {
+  if (listeningPlaceFilter === "outdoor") return "Filter: outdoor images";
+  if (listeningPlaceFilter === "indoor") return "Filter: indoor images";
+  return "Filter: indoor and outdoor";
+}
+
+function cycleListeningPlaceFilter() {
+  const order = ["all", "outdoor", "indoor"];
+  listeningPlaceFilter = order[(order.indexOf(listeningPlaceFilter) + 1) % order.length];
+  render();
+}
+
+const ICON_PERSON = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="7.5" r="3.5" fill="currentColor" fill-opacity="0.1"/><path d="M5 20c0-4 3-6.5 7-6.5s7 2.5 7 6.5"/></svg>`;
+const ICON_PEOPLE = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5" fill="currentColor" fill-opacity="0.1"/><path d="M2.5 20c0-4 2.8-6.5 6.5-6.5s6.5 2.5 6.5 6.5"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2c2.2.9 3.5 3 3.5 5.8"/></svg>`;
+
+function listeningPeopleFilterIcon() {
+  return listeningPeopleFilter === "all"
+    ? ICON_PEOPLE
+    : `${ICON_PERSON}<span class="listening-people-count">${listeningPeopleFilter}</span>`;
+}
+
+function listeningPeopleFilterLabel() {
+  if (listeningPeopleFilter === "all") return "Filter: any number of people";
+  return `Filter: ${listeningPeopleFilter} ${listeningPeopleFilter === 1 ? "person" : "people"}`;
+}
+
+// Options come from the loaded data, so new counts show up without code changes
+function cycleListeningPeopleFilter() {
+  const counts = new Set((cache.listening || []).map((r) => r.item[R.EXTRA].peopleCount).filter(Number.isInteger));
+  const order = ["all", ...[...counts].sort((a, b) => a - b)];
+  listeningPeopleFilter = order[(order.indexOf(listeningPeopleFilter) + 1) % order.length];
+  render();
+}
+
 function renderListeningToolbar() {
   return `
     <div class="list-toolbar listening-toolbar">
       <div class="listening-filter-group">
         <span class="list-toolbar-label">Filter by:</span>
+        <button type="button" class="sort-btn icon-only listening-orient-btn" id="listeningPlaceFilter" aria-label="${listeningPlaceFilterLabel()}" title="${listeningPlaceFilterLabel()}">
+          ${PLACE_ICON_SVG[listeningPlaceFilter]}
+        </button>
+        <button type="button" class="sort-btn icon-only listening-orient-btn" id="listeningPeopleFilter" aria-label="${listeningPeopleFilterLabel()}" title="${listeningPeopleFilterLabel()}">
+          ${listeningPeopleFilterIcon()}
+        </button>
         <button type="button" class="sort-btn icon-only listening-orient-btn" id="listeningOrientFilter" aria-label="${listeningOrientFilterLabel()}" title="${listeningOrientFilterLabel()}">
           ${listeningOrientFilterIcon()}
         </button>
@@ -185,6 +236,10 @@ let searchQuery = "";
 let densityMode = localStorage.getItem("density") === "compact" ? "compact" : "comfy";
 /** @type {"all"|"portrait"|"landscape"} */
 let listeningOrientFilter = "all";
+/** @type {"all"|"outdoor"|"indoor"} */
+let listeningPlaceFilter = "all";
+/** @type {"all"|number} */
+let listeningPeopleFilter = "all";
 
 const svgMetaCache = new WeakMap();
 
@@ -242,8 +297,11 @@ function closeSidebar() {
 }
 
 // IndexedDB for caching larger JSON files (much better than localStorage 5MB limit)
-const DB_NAME = "toeic-keys-cache";
-const DB_VERSION = 2;
+// Rename when the record format changes, so files cached in the old format are not reused.
+// (Bumping the version instead would block while an old tab is still open.)
+const DB_NAME = "toeic-keys-cache-v3";
+const DB_VERSION = 1;
+window.indexedDB?.deleteDatabase("toeic-keys-cache");
 const STORE_NAME = "data-cache";
 const CACHE_EXPIRY = 60 * 60 * 1000; // 1 hour
 
@@ -376,6 +434,47 @@ function appendToCache(kind, rows) {
   }
 }
 
+const loadProgress = { total: 0, done: 0, hideTimer: null };
+
+function setTopProgress(percent, visible = true) {
+  const wrap = document.getElementById("topProgress");
+  const bar = document.getElementById("topProgressBar");
+  if (!wrap || !bar) return;
+  if (loadProgress.hideTimer) {
+    clearTimeout(loadProgress.hideTimer);
+    loadProgress.hideTimer = null;
+  }
+  const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+  wrap.setAttribute("aria-valuenow", String(clamped));
+  bar.style.width = `${clamped}%`;
+  wrap.classList.toggle("active", visible);
+}
+
+function updateLoadProgress() {
+  const anyLoading = Object.values(loadMeta).some((m) => m.inProgress);
+  if (loadProgress.total > 0 && loadProgress.done < loadProgress.total) {
+    const pct = 10 + (loadProgress.done / loadProgress.total) * 80;
+    setTopProgress(pct, true);
+    return;
+  }
+  if (!anyLoading && !uiUpdateQueued) {
+    setTopProgress(100, true);
+    loadProgress.hideTimer = setTimeout(() => {
+      const wrap = document.getElementById("topProgress");
+      const bar = document.getElementById("topProgressBar");
+      if (wrap) wrap.classList.remove("active");
+      if (bar) {
+        setTimeout(() => {
+          if (!wrap?.classList.contains("active")) bar.style.width = "0%";
+        }, 260);
+      }
+      loadProgress.hideTimer = null;
+    }, 250);
+  } else if (loadProgress.total > 0) {
+    setTopProgress(92, true);
+  }
+}
+
 let uiUpdateQueued = false;
 function scheduleUIUpdate() {
   if (uiUpdateQueued) return;
@@ -395,6 +494,7 @@ function scheduleUIUpdate() {
     } else {
       render();
     }
+    updateLoadProgress();
   });
 }
 
@@ -423,6 +523,9 @@ async function loadOneFile(kind, url) {
     scheduleUIUpdate();
   } catch (e) {
     console.error(`❌ [${url}] ${e.name || "Error"}: ${e.message}`);
+  } finally {
+    loadProgress.done++;
+    updateLoadProgress();
   }
 }
 
@@ -772,7 +875,7 @@ function render() {
       }
     }
 
-    rows = filterListeningOrientation(rows);
+    rows = filterListeningImages(rows);
 
     if (!rows.length && loadMeta.listening.inProgress) {
       main.innerHTML = renderLoading();
@@ -1018,7 +1121,7 @@ function updateBreadcrumb() {
           }
         }
       }
-      return filterListeningOrientation(rows).length;
+      return filterListeningImages(rows).length;
     } else {
       let rows = cache.reading || [];
       if (filterKind === "reading") {
@@ -1132,6 +1235,14 @@ main.addEventListener("click", (e) => {
     cycleListeningOrientFilter();
     return;
   }
+  if (e.target.closest("#listeningPlaceFilter")) {
+    cycleListeningPlaceFilter();
+    return;
+  }
+  if (e.target.closest("#listeningPeopleFilter")) {
+    cycleListeningPeopleFilter();
+    return;
+  }
   if (e.target.id !== "searchClear" && !e.target.closest("#searchClear")) return;
   searchQuery = "";
   const si = document.getElementById("searchInput");
@@ -1159,13 +1270,19 @@ document.addEventListener("keydown", e => {
 
 // Init - load manifest first, then load all data kinds
 async function init() {
+  setTopProgress(8, true);
   await loadManifest();
-  
+
+  const kinds = Object.keys(manifest);
+  loadProgress.total = kinds.reduce((sum, kind) => sum + collectKindUrls(kind).length, 0);
+  loadProgress.done = 0;
+  updateLoadProgress();
+
   // Load all kinds defined in manifest
-  for (const kind of Object.keys(manifest)) {
+  for (const kind of kinds) {
     ensure(kind);
   }
-  
+
   render();
   renderSidebar();
 }
